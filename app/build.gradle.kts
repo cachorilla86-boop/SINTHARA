@@ -5,7 +5,7 @@ plugins {
 }
 android {
     namespace = "com.sinthara.studio"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.sinthara.studio"
         minSdk = 26
