@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.transformer.*
+import androidx.media3.transformer.Composition as TransformerComposition
+import androidx.media3.effect.Brightness
+import androidx.media3.effect.Contrast
 import android.content.ContentValues
 import android.os.Build
 import android.os.Environment
@@ -86,7 +89,10 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
     val context = LocalContext.current
     var exportRunning by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf("Editar") }
-    var intensity by remember { mutableFloatStateOf(0.55f) }
+    var brightness by remember { mutableFloatStateOf(0f) }
+    var contrast by remember { mutableFloatStateOf(0f) }
+    var trimStartMs by remember { mutableLongStateOf(0L) }
+    var trimEndMs by remember { mutableLongStateOf(0L) }
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -99,6 +105,19 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
             isPlaying = player?.isPlaying == true
             delay(250)
         }
+    }
+
+    LaunchedEffect(duration) {
+        if (duration > 0L) {
+            trimStartMs = 0L
+            trimEndMs = duration
+        }
+    }
+
+    LaunchedEffect(player, brightness, contrast) {
+        player?.setVideoEffects(
+            listOf(Brightness(brightness), Contrast(contrast))
+        )
     }
 
     Column(
@@ -149,7 +168,7 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                             exportRunning = true
                             val outputFile = File(context.cacheDir, "SINTHARA_${System.currentTimeMillis()}.mp4")
                             val listener = object : Transformer.Listener {
-                                override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
+                                override fun onCompleted(composition: TransformerComposition, result: ExportResult) {
                                     try {
                                         val values = ContentValues().apply {
                                             put(MediaStore.MediaColumns.DISPLAY_NAME, outputFile.name)
@@ -182,7 +201,7 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                                 }
 
                                 override fun onError(
-                                    composition: androidx.media3.transformer.Composition,
+                                    composition: TransformerComposition,
                                     result: ExportResult,
                                     exception: ExportException
                                 ) {
@@ -196,7 +215,27 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                                 val transformer = Transformer.Builder(context)
                                     .addListener(listener)
                                     .build()
-                                val editedItem = EditedMediaItem.Builder(MediaItem.fromUri(inputUri)).build()
+                                val clippedMediaItem = MediaItem.Builder()
+                                    .setUri(inputUri)
+                                    .setClippingConfiguration(
+                                        MediaItem.ClippingConfiguration.Builder()
+                                            .setStartPositionMs(trimStartMs.coerceAtLeast(0L))
+                                            .setEndPositionMs(trimEndMs.coerceAtLeast(trimStartMs + 500L))
+                                            .build()
+                                    )
+                                    .build()
+
+                                val exportEffects = Effects(
+                                    emptyList(),
+                                    listOf(
+                                        Brightness(brightness),
+                                        Contrast(contrast)
+                                    )
+                                )
+
+                                val editedItem = EditedMediaItem.Builder(clippedMediaItem)
+                                    .setEffects(exportEffects)
+                                    .build()
                                 transformer.start(editedItem, outputFile.absolutePath)
                                 Toast.makeText(context, "Exportación iniciada", Toast.LENGTH_SHORT).show()
                             } catch (e: Exception) {
@@ -269,6 +308,47 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                 activeTrackColor = Accent
             )
         )
+
+        if (duration > 1000L) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Panel, RoundedCornerShape(14.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text("RECORTE DEL VIDEO", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Inicio: ${formatTime(trimStartMs)}", color = Accent, fontSize = 12.sp)
+                Slider(
+                    value = trimStartMs.toFloat().coerceIn(
+                        0f, (trimEndMs - 500L).coerceAtLeast(0L).toFloat()
+                    ),
+                    onValueChange = {
+                        trimStartMs = it.toLong().coerceAtMost(
+                            (trimEndMs - 500L).coerceAtLeast(0L)
+                        )
+                    },
+                    valueRange = 0f..duration.toFloat()
+                )
+                Text("Final: ${formatTime(trimEndMs)}", color = Accent, fontSize = 12.sp)
+                Slider(
+                    value = trimEndMs.toFloat().coerceIn(
+                        (trimStartMs + 500L).toFloat(), duration.toFloat()
+                    ),
+                    onValueChange = {
+                        trimEndMs = it.toLong().coerceAtLeast(
+                            (trimStartMs + 500L).coerceAtMost(duration)
+                        )
+                    },
+                    valueRange = 0f..duration.toFloat()
+                )
+                Text(
+                    "Se exportará únicamente el tramo seleccionado.",
+                    color = Muted,
+                    fontSize = 10.sp
+                )
+            }
+        }
 
         Row(
             Modifier.fillMaxWidth(),
@@ -374,17 +454,28 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp
                 )
-                Text("Intensidad de mejora", color = Muted, fontSize = 11.sp)
+                Text("ILUMINACIÓN / BRILLO", color = Muted, fontSize = 11.sp)
                 Slider(
-                    value = intensity,
-                    onValueChange = { intensity = it },
+                    value = brightness + 1f,
+                    onValueChange = { brightness = it - 1f },
+                    valueRange = 0f..2f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Accent,
+                        activeTrackColor = Accent
+                    )
+                )
+                Text("CONTRASTE", color = Muted, fontSize = 11.sp)
+                Slider(
+                    value = contrast + 1f,
+                    onValueChange = { contrast = it - 1f },
+                    valueRange = 0f..2f,
                     colors = SliderDefaults.colors(
                         thumbColor = Accent,
                         activeTrackColor = Accent
                     )
                 )
                 Text(
-                    "Motor de restauración IA pendiente de integración.",
+                    "Los ajustes se aplican a la vista previa y a la exportación.",
                     color = Muted,
                     fontSize = 10.sp
                 )
