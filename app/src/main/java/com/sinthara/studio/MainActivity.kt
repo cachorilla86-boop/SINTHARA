@@ -149,7 +149,7 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                             exportRunning = true
                             val outputFile = File(context.cacheDir, "SINTHARA_${System.currentTimeMillis()}.mp4")
                             val listener = object : Transformer.Listener {
-                                override fun onCompleted(composition: Composition, result: ExportResult) {
+                                override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
                                     try {
                                         val values = ContentValues().apply {
                                             put(MediaStore.MediaColumns.DISPLAY_NAME, outputFile.name)
@@ -182,7 +182,7 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                                 }
 
                                 override fun onError(
-                                    composition: Composition,
+                                    composition: androidx.media3.transformer.Composition,
                                     result: ExportResult,
                                     exception: ExportException
                                 ) {
