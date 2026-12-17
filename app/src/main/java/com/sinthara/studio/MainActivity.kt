@@ -25,6 +25,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.transformer.*
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.File
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -78,6 +84,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
     val context = LocalContext.current
+    var exportRunning by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf("Editar") }
     var intensity by remember { mutableFloatStateOf(0.55f) }
     var currentPosition by remember { mutableLongStateOf(0L) }
@@ -129,17 +136,74 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                "Exportar",
+                if (exportRunning) "Exportando..." else "Exportar",
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .background(Accent, RoundedCornerShape(10.dp))
-                    .clickable {
-                        Toast.makeText(
-                            context,
-                            "La exportación se integrará en la siguiente etapa",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                    .clickable(enabled = !exportRunning) {
+                        val inputUri = player?.currentMediaItem?.localConfiguration?.uri
+                        if (inputUri == null) {
+                            Toast.makeText(context, "Primero importa un video", Toast.LENGTH_SHORT).show()
+                        } else {
+                            exportRunning = true
+                            val outputFile = File(context.cacheDir, "SINTHARA_${System.currentTimeMillis()}.mp4")
+                            val listener = object : Transformer.Listener {
+                                override fun onCompleted(composition: Composition, result: ExportResult) {
+                                    try {
+                                        val values = ContentValues().apply {
+                                            put(MediaStore.MediaColumns.DISPLAY_NAME, outputFile.name)
+                                            put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/SINTHARA")
+                                                put(MediaStore.MediaColumns.IS_PENDING, 1)
+                                            }
+                                        }
+                                        val savedUri = context.contentResolver.insert(
+                                            MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values
+                                        ) ?: throw Exception("No se pudo crear el archivo")
+                                        context.contentResolver.openOutputStream(savedUri)?.use { output ->
+                                            outputFile.inputStream().use { input -> input.copyTo(output) }
+                                        } ?: throw Exception("No se pudo guardar el video")
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                            context.contentResolver.update(
+                                                savedUri,
+                                                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                                                null, null
+                                            )
+                                        }
+                                        Toast.makeText(context, "Video exportado en Películas/SINTHARA", Toast.LENGTH_LONG).show()
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, "Error al guardar: ${e.message}", Toast.LENGTH_LONG).show()
+                                    } finally {
+                                        outputFile.delete()
+                                        exportRunning = false
+                                    }
+                                }
+
+                                override fun onError(
+                                    composition: Composition,
+                                    result: ExportResult,
+                                    exception: ExportException
+                                ) {
+                                    outputFile.delete()
+                                    exportRunning = false
+                                    Toast.makeText(context, "Error de exportación: ${exception.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+
+                            try {
+                                val transformer = Transformer.Builder(context)
+                                    .addListener(listener)
+                                    .build()
+                                val editedItem = EditedMediaItem.Builder(MediaItem.fromUri(inputUri)).build()
+                                transformer.start(editedItem, outputFile.absolutePath)
+                                Toast.makeText(context, "Exportación iniciada", Toast.LENGTH_SHORT).show()
+                            } catch (e: Exception) {
+                                exportRunning = false
+                                Toast.makeText(context, "No se pudo iniciar: ${e.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
                     }
                     .padding(horizontal = 14.dp, vertical = 9.dp)
             )
@@ -327,6 +391,10 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
             }
         }
 
+        if (selected == "Creator") {
+            CreatorStudioPanel(context)
+        }
+
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceAround
@@ -347,6 +415,105 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
             Tool("IA", Icons.Default.AutoAwesome, selected == "IA") {
                 selected = "IA"
             }
+            Tool("Creator", Icons.Default.VideoLibrary, selected == "Creator") {
+                selected = "Creator"
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreatorStudioPanel(context: android.content.Context) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Panel, RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            "CREATOR STUDIO",
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Black
+        )
+        Text(
+            "CENTRO DE CREACIÓN AUDIOVISUAL",
+            color = Accent,
+            fontSize = 10.sp
+        )
+
+        CreatorActionCard(
+            "Teleprompter",
+            "Guiones y desplazamiento automático",
+            Icons.Default.Description,
+            context
+        )
+        CreatorActionCard(
+            "Cámara y grabación",
+            "Captura de video y voz",
+            Icons.Default.Videocam,
+            context
+        )
+        CreatorActionCard(
+            "Texto a voz",
+            "Narraciones con voces e idiomas",
+            Icons.Default.RecordVoiceOver,
+            context
+        )
+        CreatorActionCard(
+            "Imágenes IA",
+            "Creación y restauración visual",
+            Icons.Default.Image,
+            context
+        )
+        CreatorActionCard(
+            "Video IA",
+            "Escenas, referencias y continuidad",
+            Icons.Default.Movie,
+            context
+        )
+        CreatorActionCard(
+            "Estudio de audio",
+            "Limpieza, voz y mezcla",
+            Icons.Default.GraphicEq,
+            context
+        )
+        CreatorActionCard(
+            "Redes sociales",
+            "Compartir y preparar publicaciones",
+            Icons.Default.Share,
+            context
+        )
+    }
+}
+
+@Composable
+private fun CreatorActionCard(
+    title: String,
+    description: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    context: android.content.Context
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Bg, RoundedCornerShape(12.dp))
+            .clickable {
+                Toast.makeText(
+                    context,
+                    "$title: módulo pendiente de integración",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = title, tint = Accent)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold)
+            Text(description, color = Muted, fontSize = 11.sp)
         }
     }
 }
