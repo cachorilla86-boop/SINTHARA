@@ -1,0 +1,9 @@
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+MainActivity_backup.kt
+MainActivity_pre_*.kt
+*.backup_*
+*.bak

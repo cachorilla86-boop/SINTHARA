@@ -29,6 +29,9 @@ import androidx.media3.transformer.*
 import androidx.media3.transformer.Composition as TransformerComposition
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.ScaleAndRotateTransformation
+import androidx.media3.ui.AspectRatioFrameLayout
 import android.content.ContentValues
 import android.os.Build
 import android.os.Environment
@@ -91,6 +94,17 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
     var selected by remember { mutableStateOf("Editar") }
     var brightness by remember { mutableFloatStateOf(0f) }
     var contrast by remember { mutableFloatStateOf(0f) }
+    var aspectPreset by remember { mutableStateOf("Original") }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var rotation by remember { mutableFloatStateOf(0f) }
+
+    val outputAspect = when (aspectPreset) {
+        "9:16" -> 9f / 16f
+        "16:9" -> 16f / 9f
+        "1:1" -> 1f
+        "4:5" -> 4f / 5f
+        else -> 0f
+    }
     var trimStartMs by remember { mutableLongStateOf(0L) }
     var trimEndMs by remember { mutableLongStateOf(0L) }
     var currentPosition by remember { mutableLongStateOf(0L) }
@@ -114,9 +128,16 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
         }
     }
 
-    LaunchedEffect(player, brightness, contrast) {
+    LaunchedEffect(player, brightness, contrast, zoom, rotation) {
         player?.setVideoEffects(
-            listOf(Brightness(brightness), Contrast(contrast))
+            listOf(
+                Brightness(brightness),
+                Contrast(contrast),
+                ScaleAndRotateTransformation.Builder()
+                    .setScale(zoom, zoom)
+                    .setRotationDegrees(rotation)
+                    .build()
+            )
         )
     }
 
@@ -225,12 +246,31 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                                     )
                                     .build()
 
+                                val videoEffects =
+                                    mutableListOf<androidx.media3.common.Effect>()
+
+                                videoEffects.add(Brightness(brightness))
+                                videoEffects.add(Contrast(contrast))
+
+                                videoEffects.add(
+                                    ScaleAndRotateTransformation.Builder()
+                                        .setScale(zoom, zoom)
+                                        .setRotationDegrees(rotation)
+                                        .build()
+                                )
+
+                                if (outputAspect > 0f) {
+                                    videoEffects.add(
+                                        Presentation.createForAspectRatio(
+                                            outputAspect,
+                                            Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+                                        )
+                                    )
+                                }
+
                                 val exportEffects = Effects(
                                     emptyList(),
-                                    listOf(
-                                        Brightness(brightness),
-                                        Contrast(contrast)
-                                    )
+                                    videoEffects
                                 )
 
                                 val editedItem = EditedMediaItem.Builder(clippedMediaItem)
@@ -261,6 +301,11 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                         PlayerView(context).apply {
                             this.player = player
                             useController = false
+                            resizeMode = if (aspectPreset == "Original") {
+                                AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            } else {
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            }
                         }
                     },
                     update = { it.player = player },
@@ -308,6 +353,77 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                 activeTrackColor = Accent
             )
         )
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Panel, RoundedCornerShape(14.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                "FORMATO Y ENCUADRE",
+                color = Color.White,
+                fontWeight = FontWeight.Bold
+            )
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                listOf("Original", "9:16", "16:9").forEach { preset ->
+                    FilterChip(
+                        selected = aspectPreset == preset,
+                        onClick = { aspectPreset = preset },
+                        label = { Text(preset, fontSize = 11.sp) }
+                    )
+                }
+            }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                listOf("1:1", "4:5").forEach { preset ->
+                    FilterChip(
+                        selected = aspectPreset == preset,
+                        onClick = { aspectPreset = preset },
+                        label = { Text(preset, fontSize = 11.sp) }
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        rotation = (rotation + 90f) % 360f
+                    }
+                ) {
+                    Icon(Icons.Default.RotateRight, contentDescription = null)
+                    Text("Girar")
+                }
+            }
+
+            Text(
+                "ZOOM: ${"%.1f".format(zoom)}x",
+                color = Accent,
+                fontSize = 12.sp
+            )
+
+            Slider(
+                value = zoom,
+                onValueChange = { zoom = it },
+                valueRange = 1f..2.5f,
+                colors = SliderDefaults.colors(
+                    thumbColor = Accent,
+                    activeTrackColor = Accent
+                )
+            )
+
+            Text(
+                "Los cambios de formato, zoom y rotación se aplican al exportar.",
+                color = Muted,
+                fontSize = 10.sp
+            )
+        }
 
         if (duration > 1000L) {
             Column(
