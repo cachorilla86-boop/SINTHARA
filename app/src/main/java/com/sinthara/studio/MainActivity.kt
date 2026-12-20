@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -128,15 +129,11 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
         }
     }
 
-    LaunchedEffect(player, brightness, contrast, zoom, rotation) {
+    LaunchedEffect(player, brightness, contrast) {
         player?.setVideoEffects(
             listOf(
                 Brightness(brightness),
-                Contrast(contrast),
-                ScaleAndRotateTransformation.Builder()
-                    .setScale(zoom, zoom)
-                    .setRotationDegrees(rotation)
-                    .build()
+                Contrast(contrast)
             )
         )
     }
@@ -309,7 +306,13 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                         }
                     },
                     update = { it.player = player },
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = zoom
+                            scaleY = zoom
+                            rotationZ = rotation
+                        }
                 )
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
