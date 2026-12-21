@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.transformer.*
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Composition as TransformerComposition
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
@@ -233,22 +234,21 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                                 val transformer = Transformer.Builder(context)
                                     .addListener(listener)
                                     .build()
-                                val clippedMediaItem = MediaItem.Builder()
-                                    .setUri(inputUri)
-                                    .setClippingConfiguration(
-                                        MediaItem.ClippingConfiguration.Builder()
-                                            .setStartPositionMs(trimStartMs.coerceAtLeast(0L))
-                                            .setEndPositionMs(trimEndMs.coerceAtLeast(trimStartMs + 500L))
-                                            .build()
-                                    )
-                                    .build()
+
+                                val cutBoundaries = (
+                                    listOf(trimStartMs) +
+                                    splitPoints
+                                        .filter { it > trimStartMs && it < trimEndMs }
+                                        .distinct()
+                                        .sorted() +
+                                    listOf(trimEndMs)
+                                )
 
                                 val videoEffects =
                                     mutableListOf<androidx.media3.common.Effect>()
 
                                 videoEffects.add(Brightness(brightness))
                                 videoEffects.add(Contrast(contrast))
-
                                 videoEffects.add(
                                     ScaleAndRotateTransformation.Builder()
                                         .setScale(zoom, zoom)
@@ -270,10 +270,38 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                                     videoEffects
                                 )
 
-                                val editedItem = EditedMediaItem.Builder(clippedMediaItem)
-                                    .setEffects(exportEffects)
-                                    .build()
-                                transformer.start(editedItem, outputFile.absolutePath)
+                                val segments = cutBoundaries
+                                    .zipWithNext()
+                                    .filter { (start, end) -> end - start >= 100L }
+                                    .map { (start, end) ->
+                                        val segmentMediaItem = MediaItem.Builder()
+                                            .setUri(inputUri)
+                                            .setClippingConfiguration(
+                                                MediaItem.ClippingConfiguration.Builder()
+                                                    .setStartPositionMs(start)
+                                                    .setEndPositionMs(end)
+                                                    .build()
+                                            )
+                                            .build()
+
+                                        EditedMediaItem.Builder(segmentMediaItem)
+                                            .setEffects(exportEffects)
+                                            .build()
+                                    }
+
+                                if (segments.isEmpty()) {
+                                    throw IllegalArgumentException(
+                                        "No hay segmentos validos para exportar."
+                                    )
+                                }
+
+                                val videoSequence =
+                                    EditedMediaItemSequence.withAudioAndVideoFrom(segments)
+
+                                val composition =
+                                    TransformerComposition.Builder(videoSequence).build()
+
+                                transformer.start(composition, outputFile.absolutePath)
                                 Toast.makeText(context, "Exportación iniciada", Toast.LENGTH_SHORT).show()
                             } catch (e: Exception) {
                                 exportRunning = false
