@@ -18,8 +18,6 @@ jobs:
           java-version: '17'
 
       - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Dar permisos al Gradle Wrapper
         run: chmod +x gradlew
 
