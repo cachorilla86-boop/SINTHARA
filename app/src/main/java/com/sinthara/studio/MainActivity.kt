@@ -296,7 +296,10 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
                                 }
 
                                 val videoSequence =
-                                    EditedMediaItemSequence.withAudioAndVideoFrom(segments)
+                                    EditedMediaItemSequence.Builder(segments)
+                                        .experimentalSetForceAudioTrack(true)
+                                        .experimentalSetForceVideoTrack(true)
+                                        .build()
 
                                 val composition =
                                     TransformerComposition.Builder(videoSequence).build()
