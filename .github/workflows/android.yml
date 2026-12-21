@@ -17,7 +17,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Android SDK
       - name: Dar permisos al Gradle Wrapper
         run: chmod +x gradlew
 
