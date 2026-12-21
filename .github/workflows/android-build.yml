@@ -28,7 +28,10 @@ jobs:
 
       - name: Instalar componentes Android
         run: |
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
 
       - name: Dar permisos al Gradle Wrapper
         run: chmod +x gradlew
