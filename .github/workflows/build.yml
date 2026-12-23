@@ -1,38 +1,54 @@
-name: Build Android
+
+name: Build SINTHARA Android
 
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Descargar proyecto
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
         with:
           java-version: '17'
-          distribution: 'temurin'
-      - uses: android-actions/setup-android@v4
+          distribution: temurin
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v4
         with:
-          api-level: 36
-          build-tools: '36.0.0'
-      - name: Build Debug APK
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Verificar herramientas
         run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
-      - name: Sign and align APK
+          which sdkmanager
+          sdkmanager --version
+
+      - name: Preparar Gradle
+        run: chmod +x ./gradlew
+
+      - name: Compilar SINTHARA
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Verificar APK
         run: |
-          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          BT=$(ls -d "$SDK_ROOT"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
-          APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          test -n "$APK"
-          keytool -genkeypair -v -keystore debug-ci.keystore -storepass android123 -alias sinthara -keypass android123 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SINTHARA, OU=CI, O=Local, L=Culiacan, S=SIN, C=MX"
-          "$BT/zipalign" -p -f 4 "$APK" app-aligned.apk
-          "$BT/apksigner" sign --ks debug-ci.keystore --ks-key-alias sinthara --ks-pass pass:android123 --key-pass pass:android123 --out app-signed.apk app-aligned.apk
-          "$BT/apksigner" verify --verbose app-signed.apk
-      - uses: actions/upload-artifact@v4
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          ls -lh "$APK"
+
+      - name: Publicar APK
+        uses: actions/upload-artifact@v4
         with:
           name: SINTHARA-APK
-          path: app-signed.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
