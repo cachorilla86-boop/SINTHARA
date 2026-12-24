@@ -130,14 +130,20 @@ private fun StudioScreen(onImport: () -> Unit, player: ExoPlayer?) {
         }
     }
 
-    LaunchedEffect(player, brightness, contrast) {
-        player?.setVideoEffects(
-            listOf(
-                Brightness(brightness),
-                Contrast(contrast)
-            )
-        )
+   LaunchedEffect(player, brightness, contrast) {
+    if (player == null || player.mediaItemCount == 0) {
+        return@LaunchedEffect
     }
+
+    delay(300)
+
+    player.setVideoEffects(
+        listOf(
+            Brightness(brightness),
+            Contrast(contrast)
+        )
+    )
+} 
 
     Column(
         Modifier
